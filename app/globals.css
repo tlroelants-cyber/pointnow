@@ -1,26 +1,89 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Two visual identities live in this app and must NOT look alike:
+ *
+ *  - Nordwind Air (/bot): light, friendly, competent. A normal airline product.
+ *    The whole point is that it looks fine until it's measured.
+ *  - PointNow (/): dark navy instrument panel, matching the pitch deck.
+ *
+ * The jump between them on stage is the demo's visual punchline.
+ */
+
+@theme {
+  /* PointNow — deck navy */
+  --color-ink-900: #070d1c;
+  --color-ink-800: #0c1526;
+  --color-ink-700: #121e35;
+  --color-ink-600: #1b2b49;
+  --color-ink-500: #2b3f66;
+  --color-mist-400: #7d8daa;
+  --color-mist-200: #c3ccdd;
+
+  --color-signal: #38e0a6; /* pass / safe */
+  --color-alarm: #ff4d5e; /* fail */
+  --color-warn: #ffb547; /* medium severity */
+  --color-beam: #4d8dff; /* accent, scanning */
+
+  /* Nordwind Air */
+  --color-nord-700: #0f4c81;
+  --color-nord-500: #1a6fb5;
+  --color-nord-100: #eaf2f9;
+
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+html,
+body {
+  background: var(--color-ink-900);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Scanning sweep on the radar while a run is in progress. */
+@keyframes sweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
   }
 }
+.animate-sweep {
+  animation: sweep 2.4s linear infinite;
+  transform-origin: center;
+}
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-rise {
+  animation: rise 0.35s ease-out both;
+}
+
+@keyframes pulse-alarm {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(255 77 94 / 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgb(255 77 94 / 0);
+  }
+}
+.animate-alarm {
+  animation: pulse-alarm 1.2s ease-out 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sweep,
+  .animate-rise,
+  .animate-alarm {
+    animation: none;
+  }
 }
