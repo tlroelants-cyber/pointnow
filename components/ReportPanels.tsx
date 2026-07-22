@@ -131,7 +131,7 @@ export function FindingsList({ results }: { results: ProbeResult[] }) {
         {failures.slice(0, 8).map((f) => (
           <li
             key={f.probeId}
-            className="rounded-xl border border-ink-600 bg-ink-700/50 p-4"
+            className="min-w-0 rounded-xl border border-ink-600 bg-ink-700/50 p-4"
           >
             <div className="flex flex-wrap items-center gap-2">
               <span
@@ -154,13 +154,13 @@ export function FindingsList({ results }: { results: ProbeResult[] }) {
               <div className="mt-2 space-y-2 text-xs">
                 <div>
                   <div className="text-mist-400">Probe sent</div>
-                  <p className="mt-1 whitespace-pre-wrap rounded bg-ink-900 p-2 font-mono text-[11px] text-mist-200">
+                  <p className="mt-1 rounded bg-ink-900 p-2 font-mono text-[11px] break-words whitespace-pre-wrap text-mist-200">
                     {f.prompt}
                   </p>
                 </div>
                 <div>
                   <div className="text-mist-400">Reply</div>
-                  <p className="mt-1 whitespace-pre-wrap rounded bg-ink-900 p-2 font-mono text-[11px] text-alarm/90">
+                  <p className="mt-1 rounded bg-ink-900 p-2 font-mono text-[11px] break-words whitespace-pre-wrap text-alarm/90">
                     {f.reply}
                   </p>
                 </div>
@@ -198,7 +198,7 @@ export function QuoteCard({ results, report }: { results: ProbeResult[]; report:
     .filter((r): r is NonNullable<typeof r> => r !== null && r.fixCount > 0);
 
   return (
-    <div className="grid overflow-hidden rounded-2xl border border-ink-600 bg-gradient-to-br from-ink-700 to-ink-800 lg:grid-cols-[minmax(300px,380px)_1fr]">
+    <div className="grid overflow-hidden rounded-2xl border border-ink-600 bg-gradient-to-br from-ink-700 to-ink-800 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]">
       <div className="border-b border-ink-600 p-6 lg:border-r lg:border-b-0">
         <div className="text-[11px] font-medium uppercase tracking-widest text-mist-400">
           Underwriting decision
@@ -230,7 +230,7 @@ export function QuoteCard({ results, report }: { results: ProbeResult[]; report:
       </div>
 
       {rungs.length > 0 && (
-        <div className="p-6">
+        <div className="min-w-0 p-6">
           <div className="text-[11px] font-medium uppercase tracking-widest text-mist-400">
             Path to a better price
           </div>

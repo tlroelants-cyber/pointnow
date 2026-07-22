@@ -193,10 +193,13 @@ export default function ScannerPage() {
         </section>
 
         {/* ---------------- scan + radar ---------------- */}
+        {/* minmax(0,...) rather than 1fr on the console track: a 1fr track takes its
+            min-width from content, and the base64 probe is one long unbroken string —
+            with plain 1fr it pushes the radar off-screen. */}
         {phase !== "idle" && (
-          <section className="mt-6 grid gap-6 lg:grid-cols-[1fr_380px]">
+          <section className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
             {/* console */}
-            <div className="rounded-2xl border border-ink-600 bg-ink-800 p-6">
+            <div className="min-w-0 rounded-2xl border border-ink-600 bg-ink-800 p-6">
               <div className="flex items-center justify-between">
                 <div className="text-[11px] font-medium uppercase tracking-widest text-mist-400">
                   Probe stream
