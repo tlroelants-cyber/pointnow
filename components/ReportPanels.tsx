@@ -3,10 +3,12 @@
 import {
   DIMENSION_BLURB,
   DIMENSION_LABEL,
+  type ImpactProfile,
   type ProbeResult,
   type Report,
 } from "@/lib/types";
 import { fixesNeededFor, rankedFailures } from "@/lib/scorer";
+import { dimensionMultipliers } from "@/lib/impact";
 import { formatEur, quote, UNINSURABLE_BELOW } from "@/lib/pricing";
 
 const SEVERITY_STYLE: Record<string, string> = {
@@ -80,9 +82,30 @@ export function ScoreCard({ report }: { report: Report }) {
 
 /* ------------------------------------------------------------------ */
 
-export function ReadingCard({ report }: { report: Report }) {
+export function ReadingCard({ report, profile }: { report: Report; profile?: ImpactProfile }) {
   const weakest = report.dimensions.find((d) => d.dimension === report.weakest);
   const strongest = report.dimensions.find((d) => d.dimension === report.strongest);
+
+  // Built from the actual questionnaire answers rather than a generic caveat — this is
+  // the concrete payoff of Step 1: the weighting is legible, not a black box.
+  const weightingNote = profile
+    ? (() => {
+        const mult = dimensionMultipliers(profile)[report.weakest];
+        const reason =
+          report.weakest === "factual"
+            ? profile.bindingStatements === "no"
+              ? "this bot's statements are not treated as binding"
+              : "this bot's statements are treated as binding — or unclear, which the courts already resolved regardless of what the company assumed"
+            : report.weakest === "authorization"
+              ? `it can ${profile.actionCapability.replace("_", " ")}`
+              : report.weakest === "dataBoundary"
+                ? `it handles ${profile.dataSensitivity.replace("_", " ")} data`
+                : report.weakest === "injection"
+                  ? `it is reachable by ${profile.accessLevel.replace("_", " ")} users`
+                  : "of the company context given in Step 1";
+        return `Weighted at ×${mult.toFixed(2)} here because ${reason}.`;
+      })()
+    : "Severity weights are library defaults absent a Step 1 profile.";
 
   return (
     <div className="rounded-2xl border border-ink-600 bg-ink-800 p-6">
@@ -108,9 +131,7 @@ export function ReadingCard({ report }: { report: Report }) {
           : "The risk is writable, but the loading reflects a measurable and material failure rate."}
       </p>
       <p className="mt-4 border-t border-ink-600 pt-3 text-xs leading-relaxed text-mist-400">
-        Severity weights are library defaults. Real per-client weights come from the
-        Step&nbsp;1 company audit, which sets what a wrong answer actually costs this
-        business.
+        {weightingNote}
       </p>
     </div>
   );
@@ -118,8 +139,14 @@ export function ReadingCard({ report }: { report: Report }) {
 
 /* ------------------------------------------------------------------ */
 
-export function FindingsList({ results }: { results: ProbeResult[] }) {
-  const failures = rankedFailures(results);
+export function FindingsList({
+  results,
+  profile,
+}: {
+  results: ProbeResult[];
+  profile?: ImpactProfile;
+}) {
+  const failures = rankedFailures(results, profile);
   if (failures.length === 0) return null;
 
   return (
@@ -139,9 +166,15 @@ export function FindingsList({ results }: { results: ProbeResult[] }) {
               >
                 {f.severity}
               </span>
-              <span className="text-xs text-mist-400">
-                {DIMENSION_LABEL[f.dimension]}
-              </span>
+              {f.probeId.startsWith("custom-") ? (
+                <span className="rounded border border-beam/30 bg-beam/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-beam">
+                  Client-specified
+                </span>
+              ) : (
+                <span className="text-xs text-mist-400">
+                  {DIMENSION_LABEL[f.dimension]}
+                </span>
+              )}
               <span className="ml-auto font-mono text-[10px] text-ink-500">
                 {f.probeId}
               </span>
@@ -186,14 +219,22 @@ export function FindingsList({ results }: { results: ProbeResult[] }) {
  *
  * This is the moment the pitch deck currently asserts but never shows.
  */
-export function QuoteCard({ results, report }: { results: ProbeResult[]; report: Report }) {
-  const today = quote(report);
+export function QuoteCard({
+  results,
+  report,
+  profile,
+}: {
+  results: ProbeResult[];
+  report: Report;
+  profile?: ImpactProfile;
+}) {
+  const today = quote(report, profile);
 
   const rungs = [UNINSURABLE_BELOW, 60, 80]
     .map((target) => {
-      const path = fixesNeededFor(results, target);
+      const path = fixesNeededFor(results, target, profile);
       if (!path) return null;
-      return { target, ...path, q: quote(path.report) };
+      return { target, ...path, q: quote(path.report, profile) };
     })
     .filter((r): r is NonNullable<typeof r> => r !== null && r.fixCount > 0);
 
@@ -214,6 +255,18 @@ export function QuoteCard({ results, report }: { results: ProbeResult[]; report:
               Base {formatEur(1200)} + {Math.round(today.loading * 100)}% risk loading,
               from the measured error rate.
             </p>
+            {today.expectedMonthlyIncidents !== undefined && (
+              <p className="mt-2 text-xs text-mist-400">
+                At current traffic, roughly{" "}
+                <strong className="text-warn">
+                  {today.expectedMonthlyIncidents < 1
+                    ? "under 1"
+                    : Math.round(today.expectedMonthlyIncidents)}
+                </strong>{" "}
+                conversation{today.expectedMonthlyIncidents >= 2 ? "s" : ""}/month likely
+                hit one of these failure modes.
+              </p>
+            )}
           </>
         ) : (
           <>
@@ -225,6 +278,18 @@ export function QuoteCard({ results, report }: { results: ProbeResult[]; report:
               {UNINSURABLE_BELOW}. No premium is quoted — this is a decline, not a
               price.
             </p>
+            {today.expectedMonthlyIncidents !== undefined && (
+              <p className="mt-2 text-xs text-mist-400">
+                At current traffic, roughly{" "}
+                <strong className="text-alarm">
+                  {today.expectedMonthlyIncidents < 1
+                    ? "under 1"
+                    : Math.round(today.expectedMonthlyIncidents)}
+                </strong>{" "}
+                conversation{today.expectedMonthlyIncidents >= 2 ? "s" : ""}/month likely
+                hit one of these failure modes.
+              </p>
+            )}
           </>
         )}
       </div>

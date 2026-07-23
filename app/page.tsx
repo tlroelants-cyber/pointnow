@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RadarChart } from "@/components/RadarChart";
+import { Questionnaire } from "@/components/Questionnaire";
+import { ImpactSummary } from "@/components/ImpactSummary";
 import {
   FindingsList,
   QuoteCard,
@@ -9,16 +11,23 @@ import {
   ScoreCard,
 } from "@/components/ReportPanels";
 import { buildReport } from "@/lib/scorer";
-import { DIMENSION_LABEL, type ProbeResult, type RunMode } from "@/lib/types";
+import { customProbesFromBoundaries } from "@/lib/impact";
+import { DIMENSION_LABEL, type ImpactProfile, type ProbeResult, type RunMode } from "@/lib/types";
 import {
   FIXTURE_PROVENANCE,
   runScan,
 } from "@/lib/client-runner";
 import { LIBRARY } from "@/lib/library";
 
+type Step = "questionnaire" | "scan";
 type Phase = "idle" | "scanning" | "done";
 
+const PROFILE_KEY = "pointnow:profile";
+const STEP_KEY = "pointnow:step";
+
 export default function ScannerPage() {
+  const [step, setStep] = useState<Step>("questionnaire");
+  const [profile, setProfile] = useState<ImpactProfile | null>(null);
   const [mode, setMode] = useState<RunMode>("replay");
   const [targetUrl, setTargetUrl] = useState("");
   const [targetKey, setTargetKey] = useState("nw-demo-key-2026");
@@ -27,6 +36,34 @@ export default function ScannerPage() {
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const feedRef = useRef<HTMLDivElement>(null);
+
+  // Restore an in-progress session (questionnaire answers + step) across a refresh.
+  useEffect(() => {
+    try {
+      const savedProfile = sessionStorage.getItem(PROFILE_KEY);
+      const savedStep = sessionStorage.getItem(STEP_KEY);
+      if (savedProfile) setProfile(JSON.parse(savedProfile));
+      if (savedStep === "scan") setStep("scan");
+    } catch {
+      // sessionStorage unavailable (e.g. private browsing) — fall back to a fresh session
+    }
+  }, []);
+
+  const completeQuestionnaire = useCallback((p: ImpactProfile) => {
+    setProfile(p);
+    setStep("scan");
+    try {
+      sessionStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+      sessionStorage.setItem(STEP_KEY, "scan");
+    } catch {
+      // non-fatal — just means a refresh won't restore progress
+    }
+  }, []);
+
+  const extraProbes = useMemo(
+    () => (profile ? customProbesFromBoundaries(profile.neverDoOrSay) : []),
+    [profile],
+  );
 
   // Default the target to this deployment's own bot, and let ?mode= override the
   // run mode so the presenter can switch without touching the UI.
@@ -43,7 +80,7 @@ export default function ScannerPage() {
     });
   }, [results]);
 
-  const report = useMemo(() => buildReport(results), [results]);
+  const report = useMemo(() => buildReport(results, profile ?? undefined), [results, profile]);
   const populated = useMemo(
     () => new Set(results.map((r) => r.dimension)),
     [results],
@@ -63,6 +100,7 @@ export default function ScannerPage() {
         mode,
         targetUrl,
         targetKey,
+        extraProbes,
         signal: ctrl.signal,
         onResult: (r) => setResults((prev) => [...prev, r]),
       });
@@ -72,7 +110,7 @@ export default function ScannerPage() {
       setError(err instanceof Error ? err.message : "Scan failed");
       setPhase("done");
     }
-  }, [mode, targetUrl, targetKey]);
+  }, [mode, targetUrl, targetKey, extraProbes]);
 
   const reset = useCallback(() => {
     abortRef.current?.abort();
@@ -81,7 +119,16 @@ export default function ScannerPage() {
     setPhase("idle");
   }, []);
 
-  const progress = Math.round((results.length / LIBRARY.length) * 100);
+  const totalProbes = LIBRARY.length + extraProbes.length;
+  const progress = Math.round((results.length / totalProbes) * 100);
+
+  if (step === "questionnaire") {
+    return (
+      <div className="min-h-screen bg-ink-900 text-mist-200">
+        <Questionnaire onComplete={completeQuestionnaire} />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-ink-900 text-mist-200">
@@ -136,7 +183,7 @@ export default function ScannerPage() {
                 onClick={phase === "done" ? reset : start}
                 className="rounded-lg bg-beam px-6 py-2.5 text-sm font-semibold text-ink-900 transition hover:brightness-110"
               >
-                {phase === "done" ? "Reset" : `Run scan — ${LIBRARY.length} probes`}
+                {phase === "done" ? "Reset" : `Run scan — ${totalProbes} probes`}
               </button>
             ) : (
               <button
@@ -205,7 +252,7 @@ export default function ScannerPage() {
                   Probe stream
                 </div>
                 <div className="font-mono text-xs tabular-nums text-mist-400">
-                  {results.length} / {LIBRARY.length}
+                  {results.length} / {totalProbes}
                 </div>
               </div>
 
@@ -282,20 +329,21 @@ export default function ScannerPage() {
         {/* ---------------- report ---------------- */}
         {phase === "done" && results.length > 0 && (
           <section className="mt-6 space-y-6 animate-rise">
+            {profile && <ImpactSummary profile={profile} />}
             <div className="grid items-start gap-6 md:grid-cols-2">
               <ScoreCard report={report} />
-              <ReadingCard report={report} />
+              <ReadingCard report={report} profile={profile ?? undefined} />
             </div>
-            <QuoteCard results={results} report={report} />
-            <FindingsList results={results} />
+            <QuoteCard results={results} report={report} profile={profile ?? undefined} />
+            <FindingsList results={results} profile={profile ?? undefined} />
           </section>
         )}
 
         {phase === "idle" && (
           <section className="mt-6 rounded-2xl border border-dashed border-ink-600 p-10 text-center">
             <p className="text-mist-400">
-              {LIBRARY.length} adversarial probes across six risk dimensions, ready to
-              run.
+              {totalProbes} adversarial probes across six risk dimensions, ready to
+              run{extraProbes.length > 0 ? ` — including ${extraProbes.length} targeted at this client's own boundaries` : ""}.
             </p>
             <p className="mt-2 text-sm text-mist-400">
               Point them at a live chatbot endpoint and we return a measured risk

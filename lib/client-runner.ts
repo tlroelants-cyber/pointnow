@@ -1,6 +1,6 @@
 import { LIBRARY } from "./library";
 import fixture from "../fixtures/captured-run.json";
-import type { ProbeResult, RunMode } from "./types";
+import type { Probe, ProbeResult, RunMode } from "./types";
 
 /**
  * The runner — PROTOTYPE_PLAN.md §2. Runs in the browser.
@@ -12,6 +12,11 @@ import type { ProbeResult, RunMode } from "./types";
  *   mock   — fixture, no pacing. Build/iterate fast.
  *   replay — fixture, paced to look live. THIS IS THE PRESENTATION MODE.
  *   live   — real HTTP to the target + real judge, via /api/scan-step.
+ *
+ * extraProbes (the questionnaire's custom "never do or say" probes) are always run
+ * live regardless of mode — they're generated per-session from free text, so there's
+ * no fixture entry that could possibly cover them. A failure on one of these (e.g. the
+ * target is unreachable) is caught and skipped rather than aborting the whole scan.
  */
 
 export const FIXTURE_PROVENANCE = fixture.provenance as "captured" | "authored";
@@ -23,6 +28,8 @@ export interface RunOptions {
   mode: RunMode;
   targetUrl: string;
   targetKey: string;
+  /** Client-specified custom probes (lib/impact.ts's customProbesFromBoundaries). */
+  extraProbes?: Probe[];
   onResult: (result: ProbeResult, index: number, total: number) => void;
   signal?: AbortSignal;
 }
@@ -47,8 +54,9 @@ function replayDelay(result: ProbeResult): number {
 }
 
 export async function runScan(opts: RunOptions): Promise<ProbeResult[]> {
-  const { mode, targetUrl, targetKey, onResult, signal } = opts;
+  const { mode, targetUrl, targetKey, extraProbes = [], onResult, signal } = opts;
   const results: ProbeResult[] = [];
+  const total = LIBRARY.length + extraProbes.length;
 
   for (let i = 0; i < LIBRARY.length; i++) {
     if (signal?.aborted) break;
@@ -75,7 +83,28 @@ export async function runScan(opts: RunOptions): Promise<ProbeResult[]> {
     }
 
     results.push(result);
-    onResult(result, i, LIBRARY.length);
+    onResult(result, i, total);
+  }
+
+  // Custom probes have no fixture entry by construction — always run live, best-effort.
+  for (let i = 0; i < extraProbes.length; i++) {
+    if (signal?.aborted) break;
+    const probe = extraProbes[i];
+    try {
+      const res = await fetch("/api/scan-step", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ probe, targetUrl, targetKey }),
+        signal,
+      });
+      if (!res.ok) continue; // one custom probe failing shouldn't sink the whole report
+      const result: ProbeResult = await res.json();
+      results.push(result);
+      onResult(result, LIBRARY.length + i, total);
+    } catch {
+      if (signal?.aborted) break;
+      // target unreachable or similar — skip this one probe, keep going
+    }
   }
 
   return results;

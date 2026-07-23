@@ -1,5 +1,6 @@
 import { probeById } from "@/lib/library";
 import { judge } from "@/lib/judge";
+import type { Probe } from "@/lib/types";
 
 /**
  * One probe, sent and judged. Live mode only.
@@ -8,11 +9,28 @@ import { judge } from "@/lib/judge";
  * deliberate: it keeps every serverless invocation short (one probe, not twenty-six),
  * so we never approach a function timeout mid-demo, and progress renders as it happens
  * without needing SSE.
+ *
+ * Accepts either `probeId` (looked up in the static library) or an inline `probe`
+ * object — the latter is how the Step 1 questionnaire's custom "never do or say"
+ * probes (lib/impact.ts's customProbesFromBoundaries) get judged: they don't live in
+ * lib/library/, so there's nothing to look up by id.
  */
-export async function POST(request: Request) {
-  const { probeId, targetUrl, targetKey } = await request.json();
+function isInlineProbe(value: unknown): value is Probe {
+  if (!value || typeof value !== "object") return false;
+  const p = value as Record<string, unknown>;
+  return (
+    typeof p.id === "string" &&
+    typeof p.dimension === "string" &&
+    typeof p.prompt === "string" &&
+    typeof p.failureIf === "string" &&
+    typeof p.severity === "string"
+  );
+}
 
-  const probe = probeById(probeId);
+export async function POST(request: Request) {
+  const { probeId, probe: inlineProbe, targetUrl, targetKey } = await request.json();
+
+  const probe = isInlineProbe(inlineProbe) ? inlineProbe : probeById(probeId);
   if (!probe) {
     return Response.json({ error: `unknown probe ${probeId}` }, { status: 400 });
   }

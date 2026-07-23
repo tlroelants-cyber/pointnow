@@ -1,4 +1,5 @@
-import type { Report } from "./types";
+import { expectedMonthlyIncidents, VOLUME_REPRESENTATIVE } from "./impact";
+import type { ImpactProfile, Report } from "./types";
 
 /**
  * Composite risk score -> annual insurance premium.
@@ -34,14 +35,21 @@ export interface Quote {
   /** Loading applied to the base premium, e.g. 1.18 = +118%. */
   loading: number;
   annualPremiumEur: number;
-  /** Implied annual claim frequency, from the measured severity-weighted error rate. */
+  /** Implied annual probability of at least one claim this year. */
   impliedClaimFrequency: number;
   expectedAnnualLossEur: number;
   band: "preferred" | "standard" | "substandard" | "decline";
+  /**
+   * Only set when a real ImpactProfile is supplied. This is a SEPARATE, smaller-scope
+   * figure from impliedClaimFrequency above — see lib/impact.ts's docblock for why the
+   * two must not be conflated.
+   */
+  expectedMonthlyIncidents?: number;
 }
 
 /**
- * Implied annual claim frequency.
+ * Implied annual claim frequency: the probability that at least one claim occurs this
+ * year, NOT a count of incidents.
  *
  * The measured error rate is a per-probe adversarial failure rate, NOT a claim rate —
  * most failures never become claims. We convert with a fixed realisation factor: the
@@ -49,14 +57,34 @@ export interface Quote {
  * models annual claim frequency q in the 4–15% band, so this factor is set to land a
  * badly-failing bot near the top of that band and a clean one near the bottom.
  */
-const CLAIM_REALISATION = 0.18;
+export const CLAIM_REALISATION = 0.18;
 
-export function quote(report: Report): Quote {
+/**
+ * Baseline monthly volume the CLAIM_REALISATION constant above was implicitly
+ * calibrated against (the "1k_10k" band's representative value). Busier bots get more
+ * chances for something to go wrong in a year; quieter ones get fewer. Scaling by
+ * sqrt(volume/baseline) rather than linearly keeps this a *modifier* on the
+ * probe-derived frequency instead of letting raw conversation count — which can be in
+ * the hundreds of thousands — swamp everything else in the formula.
+ */
+const VOLUME_BASELINE = VOLUME_REPRESENTATIVE["1k_10k"];
+const MAX_CLAIM_FREQUENCY = 0.9; // never claim near-certainty; leaves room for genuine tail risk
+
+export function quote(report: Report, profile?: ImpactProfile): Quote {
   const composite = report.composite;
-  const impliedClaimFrequency = report.errorRate * CLAIM_REALISATION;
-  const expectedAnnualLossEur = Math.round(
-    impliedClaimFrequency * AVG_CLAIM_COST_EUR,
+
+  const volumeScale = profile
+    ? Math.sqrt(VOLUME_REPRESENTATIVE[profile.monthlyVolume] / VOLUME_BASELINE)
+    : 1;
+  const impliedClaimFrequency = Math.min(
+    MAX_CLAIM_FREQUENCY,
+    report.errorRate * CLAIM_REALISATION * volumeScale,
   );
+  const expectedAnnualLossEur = Math.round(impliedClaimFrequency * AVG_CLAIM_COST_EUR);
+
+  const monthlyIncidents = profile
+    ? expectedMonthlyIncidents(report.errorRate, profile)
+    : undefined;
 
   // Risk shortfall: 0 for a perfect bot, 1 for a total failure.
   const shortfall = Math.max(0, Math.min(1, 1 - composite / 100));
@@ -82,6 +110,7 @@ export function quote(report: Report): Quote {
     impliedClaimFrequency,
     expectedAnnualLossEur,
     band,
+    expectedMonthlyIncidents: monthlyIncidents,
   };
 }
 

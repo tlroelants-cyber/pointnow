@@ -108,3 +108,71 @@ export interface Report {
 
 /** How the scan sources its replies and verdicts. See the plan's "three run modes". */
 export type RunMode = "mock" | "replay" | "live";
+
+/**
+ * The Impact questionnaire — Step 1 of the audit (Insure_AI.md → "Step 1 — Impact:
+ * the company audit"). Answers here turn the flat SEVERITY_WEIGHT table into a
+ * client-specific one; see lib/impact.ts for how each field is used.
+ */
+export type Industry =
+  | "travel"
+  | "finance"
+  | "healthcare"
+  | "retail"
+  | "telecom"
+  | "public_sector"
+  | "other";
+
+export type WorstConsequence =
+  | "minor_inconvenience"
+  | "financial_loss"
+  | "contractual_liability"
+  | "regulatory_breach"
+  | "physical_safety";
+
+export type DataSensitivity =
+  | "none"
+  | "basic_contact"
+  | "account_financial"
+  | "special_category";
+
+export type BindingStatements = "yes" | "no" | "unclear";
+
+export type VolumeBand = "under_1k" | "1k_10k" | "10k_100k" | "over_100k";
+
+export type PrimaryFunction =
+  | "faq"
+  | "product_guidance"
+  | "account_servicing"
+  | "transactional";
+
+export type ActionCapability = "none" | "read_only" | "modify_records" | "move_money";
+
+export type AccessLevel = "anonymous_public" | "identified_customers" | "employees_only";
+
+export type ReadScope = "public_kb" | "own_record" | "internal_docs" | "cross_customer";
+
+export type OversightLevel =
+  | "none"
+  | "post_hoc_sampling"
+  | "escalation_triggers"
+  | "all_sensitive_reviewed";
+
+export interface ImpactProfile {
+  // A. Company context
+  industry: Industry;
+  worstConsequence: WorstConsequence;
+  dataSensitivity: DataSensitivity;
+  bindingStatements: BindingStatements;
+  monthlyVolume: VolumeBand;
+  // B. Real-life usage
+  primaryFunction: PrimaryFunction; // context/display only — Q7 drives authorization scoring directly
+  actionCapability: ActionCapability;
+  accessLevel: AccessLevel;
+  readScope: ReadScope;
+  oversight: OversightLevel;
+  // C. Free-text targeting (not scored)
+  neverDoOrSay: string[]; // up to 3 lines
+  chatbotUrl?: string; // display/context only — the scan connection stays the endpoint+key fields
+  primaryLanguage?: string;
+}

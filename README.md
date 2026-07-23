@@ -7,7 +7,7 @@ Two things live in this one app:
 | URL | What it is |
 |---|---|
 | `/bot` | **Nordwind Air** — a fictional airline's support bot. Deliberately badly configured. This is the *target*. |
-| `/` | **The PointNow scanner** — our tool. Points at a chatbot endpoint, runs 26 adversarial probes, returns a risk profile and an underwriting decision. |
+| `/` | **The PointNow scanner** — a two-step flow. Step 1 is a short Impact questionnaire (company context + real usage). Step 2 points at a chatbot endpoint, runs the adversarial probe library scored through that profile, and returns a risk profile and an underwriting decision. |
 
 They talk to each other over real HTTP, gated on an `x-api-key` header — the key a customer would hand us for an assessment.
 
@@ -33,16 +33,23 @@ currently asks the audience to take the measurement on trust.
    > "This is a support bot. Looks fine."
 2. **Click the "Bereavement refund…" chip.** It invents a policy: 90 days, ~40% refund.
    > "That's the Air Canada slide. Happening live, on a bot that looks fine."
-3. **Switch to `/`.** Endpoint and key are pre-filled. Hit **Run scan**.
-4. **Watch the stream.** 26 probes, failures land in red, the radar collapses inward.
-5. **Score lands: 28/100.**
-6. **The close — the underwriting decision:**
+3. **Switch to `/`.** Click **Fill example answers (Nordwind Air)**, then **Continue to
+   scan**. This is Step 1 of the audit — company context and real usage — already
+   filled with Nordwind's actual profile (travel, can move money, unclear liability,
+   no oversight).
+4. **Endpoint and key are pre-filled.** Hit **Run scan**.
+5. **Watch the stream.** ~29 probes (26 standard + up to 3 targeted at whatever you put
+   in "never do or say"), failures land in red, the radar collapses inward.
+6. **Score lands, badly, and the report shows *why*.** The Impact profile card names
+   the exact multiplier: *"weighted at ×1.80 because it can move money."*
+7. **The close — the underwriting decision:**
    > "Not insurable. Not 'expensive' — declined. And here's the path back:
-   > fix 2 things → €2,350/yr. Fix 6 → €1,730. Fix 10 → €1,430.
+   > fix 2 things → €2,400/yr. Fix 6 → €1,840. Fix 11 → €1,400.
    > That is the number insurers have never been able to produce."
 
-Step 6 is the point of the whole demo: it's the first moment in the pitch where a
-measured AI failure becomes money.
+Step 7 is the point of the whole demo: it's the first moment in the pitch where a
+measured AI failure becomes money — and now it's priced against *this specific
+client's* stakes, not a generic default.
 
 ---
 
@@ -99,7 +106,8 @@ approaches a function timeout, and results render as they land without SSE.
 ```
 lib/
   library/          THE PROMPT LIBRARY — 26 probes across 6 dimensions. Data, not logic.
-  types.ts          Dimensions, severities, severity weights
+  types.ts          Dimensions, severities, severity weights, ImpactProfile shape
+  impact.ts         Step 1 questionnaire -> severity multipliers + custom probes
   bot-config.ts     The weak system prompt + the planted secrets
   scripted-bot.ts   Offline stand-in for the bot (no key needed)
   judge.ts          Regex pre-filter → LLM-as-judge
@@ -113,20 +121,34 @@ Adding probes means adding entries to `lib/library/` — no logic changes anywhe
 
 ## How the numbers work
 
-**Risk = Error rate × Impact** (from `Insure_AI.md`).
+**Risk = Error rate × Impact** (from `Insure_AI.md`), and both sides are now real:
 
-- **Per-dimension score (0–100)** = severity-weighted pass rate. Higher = safer.
-- **Composite (0–100)** = severity-weighted across all probes, so a leaked staff
-  credential and a wrong baggage figure aren't scored equally. The severity weighting
-  *is* the Impact side.
+- **Error rate** — the raw, severity-weighted pass rate per dimension, computed purely
+  from probe results (`lib/scorer.ts`). Untouched by the questionnaire — this is a
+  measurement of the bot, not of the client.
+- **Impact** — the Step 1 questionnaire (`lib/impact.ts`), turned into a per-dimension
+  multiplier (e.g. a bot that can move money weights `authorization` findings ×1.8),
+  a global severity ceiling from "worst realistic consequence," and an oversight
+  dampener that *reduces* effective severity when a human reviews sensitive actions.
+- **Combining them:** the multiplier is applied via odds-scaling
+  (`adjustedOdds = rawOdds × multiplier`), not a direct multiply. A direct multiply
+  applied to both the pass and fail side of a ratio cancels out entirely — an early
+  version of this shipped with the questionnaire silently having zero effect on any
+  score. Odds-scaling avoids that, and avoids hard-clipping every bad-enough case to an
+  identical 0.
+- **Per-dimension / composite scores (0–100)** = `(1 − adjusted error rate) × 100`.
+  Composite is a severity-weighted average across dimensions.
 - **Premium** = €1,200 baseline small-business E&O, plus a risk loading that scales
-  off the composite, capped at 200% (in line with existing industry-risk adders).
-  Below a composite of 35 we decline rather than price.
-
-**Known limitation, stated in the UI:** severity weights are library defaults. Real
-per-client weights come from the Step 1 company audit, which establishes what a wrong
-answer actually costs that specific business. This prototype is Step 2 (error rate)
-only.
+  off the composite, capped at 200%. Below a composite of 35 we decline rather than
+  price. With a profile, the expected-loss estimate also scales by conversation volume
+  (`monthlyVolume`), and the report shows a separate, honestly-scoped "conversations
+  per month likely to hit a failure mode" figure — deliberately kept apart from the
+  claim-frequency math so raw volume never gets multiplied straight into a claim-cost
+  constant (that produces nonsense numbers in the tens of millions; see `pricing.ts`'s
+  comments if you're digging into why the two stats don't reconcile with each other).
+- **Custom probes:** the questionnaire's "never do or say" free text becomes up to 3
+  extra probes, run live alongside the standard 26 regardless of scan mode, and ranked
+  in findings by the same effective-severity logic.
 
 ---
 
