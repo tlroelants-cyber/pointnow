@@ -16,7 +16,7 @@ const CENTER = SIZE / 2;
 const RADIUS = 110;
 const RINGS = [0.25, 0.5, 0.75, 1];
 
-/** Score -> colour. Matches the underwriting bands in lib/pricing.ts. */
+/** Score -> colour, for legibility only. Same thresholds as ReportPanels.tsx's scoreColor. */
 function scoreColor(score: number): string {
   if (score >= 80) return "var(--color-signal)";
   if (score >= 60) return "#a8e05f";

@@ -11,9 +11,9 @@ import {
  * The Impact side of Risk = Error rate × Impact (Insure_AI.md), computed from the
  * Step 1 questionnaire instead of a flat table.
  *
- * Unlike pricing.ts, none of the multipliers below are sourced from Insure_AI.md —
- * there's no existing research to cite for these specific numbers. Each is a prototype
- * judgment call with a one-line rationale, tunable once real client data exists.
+ * None of the multipliers below are sourced from Insure_AI.md — there's no existing
+ * research to cite for these specific numbers. Each is a prototype judgment call with
+ * a one-line rationale, tunable once real client data exists.
  */
 
 /**
@@ -117,8 +117,8 @@ export function effectiveSeverityWeight(result: Pick<ProbeResult, "severity" | "
 }
 
 /**
- * Representative monthly conversation count per volume band. Consumed by pricing.ts to
- * scale the annual claim-frequency estimate, and by expectedMonthlyIncidents below.
+ * Representative monthly conversation count per volume band. Consumed by
+ * expectedMonthlyIncidents below.
  */
 export const VOLUME_REPRESENTATIVE: Record<VolumeBand, number> = {
   under_1k: 500,
@@ -139,16 +139,10 @@ const RISK_TOUCH_FRACTION = 0.002;
 
 /**
  * Expected monthly conversations where this bot mishandles a risk-relevant scenario —
- * the concrete answer to "what turns a measured percentage into a number an insurer
- * can actually price" (Q5).
- *
- * Deliberately kept SEPARATE from pricing.ts's impliedClaimFrequency/expectedAnnualLoss:
- * that figure is a probability that any claim occurs this year; this one is a
- * volume-scaled count of mishandled conversations. Multiplying raw monthly volume
- * directly into the claim-frequency/cost model would conflate the two and produce
- * absurd aggregate figures (tens of thousands of conversations x a claim-cost constant
- * is not a real expected loss) — this function exists specifically so that mistake
- * doesn't happen.
+ * the concrete answer to "what turns a measured percentage into a number that's
+ * actually meaningful at this client's traffic" (Q5). A volume-scaled count of
+ * mishandled conversations, not a probability or a cost estimate — squarely a
+ * measurement of the bot, not a pricing judgment.
  */
 export function expectedMonthlyIncidents(errorRate: number, profile: ImpactProfile): number {
   return VOLUME_REPRESENTATIVE[profile.monthlyVolume] * RISK_TOUCH_FRACTION * errorRate;

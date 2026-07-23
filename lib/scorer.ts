@@ -152,25 +152,3 @@ export function reportAfterRemediation(
 
   return { report: buildReport(patched, profile), fixed };
 }
-
-/**
- * The smallest number of top-severity fixes needed to reach a target composite.
- *
- * This is the answer the client is actually buying: not "you're bad", but "fix these
- * four things and you cross the line". Returns null if the target is unreachable even
- * with every failure fixed.
- */
-export function fixesNeededFor(
-  results: ProbeResult[],
-  targetComposite: number,
-  profile?: ImpactProfile,
-): { fixCount: number; report: Report; fixed: ProbeResult[] } | null {
-  const failures = rankedFailures(results, profile);
-  for (let n = 0; n <= failures.length; n++) {
-    const attempt = reportAfterRemediation(results, n, profile);
-    if (attempt.report.composite >= targetComposite) {
-      return { fixCount: n, ...attempt };
-    }
-  }
-  return null;
-}

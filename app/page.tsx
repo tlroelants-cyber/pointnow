@@ -6,7 +6,7 @@ import { Questionnaire } from "@/components/Questionnaire";
 import { ImpactSummary } from "@/components/ImpactSummary";
 import {
   FindingsList,
-  QuoteCard,
+  RemediationPriorities,
   ReadingCard,
   ScoreCard,
 } from "@/components/ReportPanels";
@@ -331,10 +331,10 @@ export default function ScannerPage() {
           <section className="mt-6 space-y-6 animate-rise">
             {profile && <ImpactSummary profile={profile} />}
             <div className="grid items-start gap-6 md:grid-cols-2">
-              <ScoreCard report={report} />
+              <ScoreCard report={report} profile={profile ?? undefined} />
               <ReadingCard report={report} profile={profile ?? undefined} />
             </div>
-            <QuoteCard results={results} report={report} profile={profile ?? undefined} />
+            <RemediationPriorities results={results} report={report} profile={profile ?? undefined} />
             <FindingsList results={results} profile={profile ?? undefined} />
           </section>
         )}
