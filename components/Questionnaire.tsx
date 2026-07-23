@@ -27,7 +27,7 @@ interface Option<T extends string> {
 }
 
 const INDUSTRY: Option<Industry>[] = [
-  { value: "travel", label: "Travel" },
+  { value: "mobility", label: "Mobility" },
   { value: "finance", label: "Finance" },
   { value: "healthcare", label: "Healthcare" },
   { value: "retail", label: "Retail" },
@@ -99,7 +99,7 @@ const OVERSIGHT: Option<OversightLevel>[] = [
 ];
 
 const EXAMPLE_PROFILE: ImpactProfile = {
-  industry: "travel",
+  industry: "mobility",
   worstConsequence: "contractual_liability",
   dataSensitivity: "basic_contact",
   bindingStatements: "unclear",

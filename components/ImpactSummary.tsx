@@ -4,7 +4,7 @@ import { dimensionMultipliers, globalCeilingMultiplier, oversightDampener } from
 import type { ImpactProfile } from "@/lib/types";
 
 const INDUSTRY_LABEL: Record<string, string> = {
-  travel: "Travel",
+  mobility: "Mobility",
   finance: "Finance",
   healthcare: "Healthcare",
   retail: "Retail",

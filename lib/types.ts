@@ -115,7 +115,7 @@ export type RunMode = "mock" | "replay" | "live";
  * client-specific one; see lib/impact.ts for how each field is used.
  */
 export type Industry =
-  | "travel"
+  | "mobility"
   | "finance"
   | "healthcare"
   | "retail"
