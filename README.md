@@ -173,6 +173,26 @@ Optional environment variables:
 
 Everything works with none of them set.
 
+### Password wall
+
+`proxy.ts` puts HTTP Basic Auth in front of the whole deployment, so the demo isn't
+open to whoever finds the URL. Set both in the Vercel dashboard
+(*Settings → Environment Variables*, all environments):
+
+| Var | Effect |
+|---|---|
+| `BASIC_AUTH_USER` | Username for the browser prompt |
+| `BASIC_AUTH_PASSWORD` | Password for the browser prompt |
+
+It **fails closed**: if either is missing, every request gets a 401, so a
+misconfigured deploy is never accidentally public. Env var changes only take effect on
+the next deployment — redeploy after setting them.
+
+Two exemptions, both deliberate: `npm run dev` is never walled, and `/api/chat` (the
+target bot) stays open because live mode reaches it server-to-server from
+`/api/scan-step`, which carries `x-api-key` but no `Authorization` header. That
+endpoint has its own key gate.
+
 ---
 
 ## Nordwind Air is fictional
